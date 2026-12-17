@@ -20,7 +20,9 @@ def init_env():
     # relative "/path" or "#anchor" or "mailto:" link stays untouched), so
     # send it to a new tab. This also catches a raw <a href="http...">
     # someone typed directly, since Markdown passes raw HTML through as-is.
-    external_link_re = re.compile(r'<a href="(https?://[^"]*)"')
+    # Files copied from Google Drive (e.g. paper PDFs, served from
+    # /assets/files/) open in a new tab too, the same as the Drive link did.
+    external_link_re = re.compile(r'<a href="((?:https?://|/assets/files/)[^"]*)"')
     def open_external_links_in_new_tab(html):
         return external_link_re.sub(r'<a target="_blank" rel="noopener noreferrer" href="\1"', html)
 

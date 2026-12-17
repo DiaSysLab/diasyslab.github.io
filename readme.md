@@ -179,6 +179,7 @@ A member/research image that doesn't start with `member/` or `research/` (a full
     - Each tab can be linked directly, e.g. `/publications#domestic`, `/publications#patents`.
     - The home page's *Latest Publications* shows the first 7 rows in sheet order, excluding patents.
     - For patents, put the inventors in `Authors` and the patent number/date in `Booktitle`.
+    - **PDFs from Google Drive:** put the file under a `publication/` folder in the shared Drive root folder (see [Gallery, member & research photos](#gallery-member--research-photos-from-one-google-drive-folder)), and in `Links` write its path from the root as a normal Markdown link, e.g. `[Paper](/publication/domestic/KCS_2027_J_kim.pdf)` — just like member photos. (A Drive file share link, `[Paper](https://drive.google.com/file/d/<id>/view)`, works too.) On every build the file is copied into the site (`/assets/files/<id>/<file name>`) and the link is rewritten to that copy, so it opens in the browser's own PDF viewer instead of Google Drive's. Nothing is committed to the repo; replacing the file in Drive updates the site on the next build. Folder and file names must match exactly (case-sensitive); if a file isn't found or can't be copied, the link is left as written and the build log shows a warning.
 
     The `Authors` and `Booktitle` cells support Markdown, plus these shortcuts for common formatting (no HTML/CSS needed):
 

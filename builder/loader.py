@@ -199,6 +199,100 @@ def resolve_drive_image_path(root_id, path):
         return ''
     return download_drive_image(file_id, filename) if file_id else ''
 
+# Where files linked from the sheet by a Google Drive share link (e.g. a
+# paper PDF in the Publications 'Links' column) are copied to, relative to
+# the build output. Like the image cache, it lives only in docs/ and is
+# rebuilt every run, so nothing is committed to the repository.
+DRIVE_FILE_CACHE_DIR = 'assets/files'
+
+# A Drive *file* share link: .../file/d/<id>/view?usp=sharing, or the older
+# .../open?id=<id> and .../uc?id=<id> forms. Folder links don't match.
+DRIVE_FILE_LINK_RE = re.compile(
+    r'https?://(?:drive|docs)\.google\.com/'
+    r'(?:file/d/([a-zA-Z0-9_-]+)[^\s)"]*|(?:open|uc)\?[^\s)"]*?\bid=([a-zA-Z0-9_-]+)[^\s)"]*)'
+)
+
+@functools.lru_cache(maxsize=None)
+def download_drive_file(file_id):
+    # Copies a public Drive file into the build output and returns its site
+    # URL (/assets/files/<id>/<original name>), so a visitor opens it with
+    # the browser's own viewer instead of Google Drive's. Returns '' if it
+    # can't be copied (not public, a Google Docs/Sheets file that has no
+    # bytes to download, a network error, ...), so the caller can keep the
+    # original Drive link instead of breaking it.
+    meta_url = '%s/%s?%s' % (DRIVE_FILES_URL, file_id, urllib.parse.urlencode({
+        'fields': 'name,mimeType',
+        'supportsAllDrives': 'true',
+        'key': config.API_KEY,
+    }))
+    download_url = '%s/%s?alt=media&supportsAllDrives=true&key=%s' % (DRIVE_FILES_URL, file_id, config.API_KEY)
+    try:
+        with urllib.request.urlopen(meta_url, cafile=certifi.where(), timeout=60) as response:
+            meta = json.loads(response.read())
+        if meta.get('mimeType', '').startswith('application/vnd.google-apps.'):
+            print('Warning: Drive file %s is a Google Docs-type file, not an uploaded file; keeping the Drive link' % file_id)
+            return ''
+        with urllib.request.urlopen(download_url, cafile=certifi.where(), timeout=300) as response:
+            data = response.read()
+    except Exception as e:
+        print('Warning: failed to copy Drive file %s (%s); keeping the Drive link' % (file_id, e))
+        return ''
+
+    # Keep the original file name (so a downloaded copy is named sensibly),
+    # minus anything that could act as a path.
+    name = (meta.get('name') or file_id).replace('/', '_').replace('\\', '_').strip().lstrip('.') or file_id
+    dest_dir = os.path.join(config.BUILD_PATH, *DRIVE_FILE_CACHE_DIR.split('/'), file_id)
+    os.makedirs(dest_dir, exist_ok=True)
+    with open(os.path.join(dest_dir, name), 'wb') as f:
+        f.write(data)
+    return '/%s/%s/%s' % (DRIVE_FILE_CACHE_DIR, file_id, urllib.parse.quote(name))
+
+# Top-level folders (inside the shared Drive root, Website tab
+# 'root_folder') that a Markdown link may point into by path, like member
+# photos do: [Paper](/publication/domestic/KCS_2027_J_kim.pdf).
+DRIVE_FILE_FOLDERS = {'publication'}
+
+# The target of a Markdown link: "](target)". Anything up to the closing
+# parenthesis, so a file name with spaces works too.
+MARKDOWN_LINK_TARGET_RE = re.compile(r'(\]\(\s*)([^)]*?)(\s*\))')
+
+def resolve_drive_file_path(root_id, segments):
+    # Walks 'publication/domestic/x.pdf' down from the Drive root and copies
+    # the file into the site (see download_drive_file). '' if not found.
+    *folder_names, filename = segments
+    folder_id = walk_drive_folder_path(root_id, folder_names)
+    if not folder_id:
+        return ''
+    try:
+        file_id = find_drive_file_id(folder_id, filename)
+    except urllib.error.HTTPError:
+        return ''
+    return download_drive_file(file_id) if file_id else ''
+
+def localize_drive_file_links(text, root_id=''):
+    # Rewrites links to Drive files in a Markdown cell so they point at a
+    # copy served from this site (see download_drive_file):
+    #   - a path inside the Drive root, e.g. (/publication/domestic/x.pdf)
+    #   - a Drive file share link, e.g. (https://drive.google.com/file/d/...)
+    # Other links are left as they are, and so is a Drive link that can't
+    # be copied (a warning is printed for the build log).
+    def replace_share_link(match):
+        file_id = match.group(1) or match.group(2)
+        return download_drive_file(file_id) or match.group(0)
+    text = DRIVE_FILE_LINK_RE.sub(replace_share_link, text or '')
+
+    def replace_path(match):
+        target = match.group(2)
+        segments = [seg for seg in urllib.parse.unquote(target).strip('/').split('/') if seg]
+        if len(segments) < 2 or segments[0].lower() not in DRIVE_FILE_FOLDERS:
+            return match.group(0)
+        url = resolve_drive_file_path(root_id, segments) if root_id else ''
+        if not url:
+            print('Warning: link "%s" not found in Drive root folder%s' % (target, '' if root_id else ' (root_folder is not set)'))
+            return match.group(0)
+        return match.group(1) + url + match.group(3)
+    return MARKDOWN_LINK_TARGET_RE.sub(replace_path, text)
+
 def load_ranges(doc_id, ranges):
     if not config.API_KEY:
         raise RuntimeError('API_KEY is empty. Set the API_KEY secret (repo Settings -> Secrets and variables -> Actions).')
@@ -366,7 +460,7 @@ def publication_section(value):
             return key, title
     return slugify(value), value
 
-def conv_publications(table):
+def conv_publications(table, root_id=''):
     # Returns (sections, papers): sections is the tab list for /publications,
     # [{'key', 'title', 'rows'}], each tab's rows kept in sheet order (even
     # when a section's rows aren't next to each other in the sheet); papers
@@ -381,6 +475,7 @@ def conv_publications(table):
         item['tags'] = [tag.strip() for tag in (item['tags'] or '').split(',') if tag.strip()]
         item['authors'] = apply_text_shortcuts(item['authors'])
         item['booktitle'] = apply_text_shortcuts(item['booktitle'])
+        item['links'] = localize_drive_file_links(item['links'], root_id)
         key, title = publication_section(row[0])
         section = next((s for s in sections if s['title'] == title), None)
         if section is None:
@@ -646,12 +741,12 @@ def conv_research_intro(table):
         items.append({'title': title, 'image': resolve_research_image(image), 'content': content})
     return items
 
-def load_publications(doc_id):
+def load_publications(doc_id, root_id=''):
     try:
         tables = load_ranges(doc_id, [PUBLICATIONS_RANGE])
     except urllib.error.HTTPError:
         return [], []
-    return conv_publications(tables[0]) if tables else ([], [])
+    return conv_publications(tables[0], root_id) if tables else ([], [])
 
 def load_research_intro(doc_id):
     try:
@@ -665,13 +760,14 @@ def load_data():
     doc_id = get_doc_id(data_url)
     tables = load_ranges(doc_id, RANGES)
     website = conv_website(tables[0])
-    # 'root_folder' is the shared Drive root backing gallery albums and
-    # member images (member/..., gallery/... subfolders inside it). Research
+    # 'root_folder' is the shared Drive root backing gallery albums, member
+    # images and publication files (member/..., gallery/..., publication/...
+    # subfolders inside it). Research
     # images live in the repo instead (see resolve_research_image).
     # 'gallery_folder' is the old key name, kept for sites that haven't
     # renamed it in their sheet yet.
     root_id = get_drive_folder_id(website.get('root_folder') or website.get('gallery_folder', ''))
-    publications, papers = load_publications(doc_id)
+    publications, papers = load_publications(doc_id, root_id)
     return {
         'website': website,
         'announcements': conv_announcements(tables[1]),
