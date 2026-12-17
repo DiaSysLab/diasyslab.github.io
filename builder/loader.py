@@ -464,7 +464,7 @@ def conv_publications(table, root_id=''):
     # Returns (sections, papers): sections is the tab list for /publications,
     # [{'key', 'title', 'rows'}], each tab's rows kept in sheet order (even
     # when a section's rows aren't next to each other in the sheet); papers
-    # is every non-patent row in sheet order, for the landing page's
+    # is the International rows in sheet order, for the landing page's
     # "Latest Publications".
     sections = []
     papers = []
@@ -482,7 +482,7 @@ def conv_publications(table, root_id=''):
             section = {'key': key or 'section-%d' % (len(sections) + 1), 'title': title, 'rows': []}
             sections.append(section)
         section['rows'].append(item)
-        if key != 'patents':
+        if key == 'international':
             papers.append(item)
     known = [key for key, _, _ in PUBLICATION_SECTIONS]
     sections.sort(key=lambda s: known.index(s['key']) if s['key'] in known else len(known))

@@ -60,7 +60,7 @@ def init_env():
 def render_index(data):
     template = env.get_template('landing.html')
     max_size = 7
-    # Newest first, as ordered in the sheet; patents are left out.
+    # International papers only, newest first as ordered in the sheet.
     landing_research = data['latest_papers'][:max_size]
     return template.render(data=data, landing_research=landing_research)
 
