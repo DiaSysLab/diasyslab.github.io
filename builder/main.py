@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 from . import config, loader, urls
@@ -26,10 +25,6 @@ def render_pages():
             os.makedirs(page_dir_abs_path)
         with open(page_abs_path, 'w') as f:
             f.write(page.renderer(data))
-
-    data_export_path = os.path.join(config.BUILD_PATH, 'data.json')
-    with open(data_export_path, 'w') as f:
-        json.dump(data, f)
 
 def copy_assets():
     source_path = os.path.join(config.BASE_PATH, 'assets')

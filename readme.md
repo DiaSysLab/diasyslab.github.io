@@ -85,6 +85,15 @@ There's no scheduled rebuild — the site updates when the [Builder workflow](.g
 
 **To use it:** after editing the spreadsheet, click **🚀 Update Site → Update site now**. The site is live in a couple of minutes; check the repo's **Actions** tab for progress.
 
+## Favicon & Google Analytics (optional)
+
+Both are off by default and switched on from the **`Website`** tab — just add a row:
+
+| Key | Value | Effect |
+| --- | --- | --- |
+| `favicon` | a URL or a repo path, e.g. `/assets/images/favicon.png` | Used as the browser tab icon. Without it, no icon is requested (no 404). |
+| `ga_id` | a GA4 measurement ID, e.g. `G-XXXXXXXXXX` | Adds the Google Analytics tag to every page (including redirects). Without it, no tracking script is loaded. |
+
 ## Configuring the navigation menu
 
 The top navigation bar is driven by a **`Menu`** tab in the Google Sheets document (columns `Menu`, `Submenu`, `URL`, with data starting at row 2). Each row is one entry:

@@ -1,0 +1,12 @@
+{# Google Analytics (GA4), shared by base.html and redirect.html.
+   Only emitted when the Website tab has a 'ga_id' row (e.g. G-XXXXXXXXXX);
+   leave it out to disable tracking entirely. #}
+{% if data.website.ga_id %}
+<script async src="https://www.googletagmanager.com/gtag/js?id={{ data.website.ga_id }}"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', {{ data.website.ga_id | jsonify | safe }});
+</script>
+{% endif %}
