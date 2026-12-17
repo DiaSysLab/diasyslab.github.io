@@ -1,26 +1,55 @@
 {% extends "base.html" %}
 {% block head %}
-<script src="/assets/scripts/vue.min.js"></script>
-<script src="/assets/scripts/vue-markdown.js"></script>
-<script>
-    Vue.use(VueMarkdown);
-</script>
+<link rel="stylesheet" href="/assets/styles/publications.css">
+{# Without JavaScript the tabs can't switch, so show every section instead. #}
+<noscript><style>.pub-panel[hidden] { display: block; } .pub-tabs, .tag-selector { display: none; }</style></noscript>
 {% endblock %}
 {% block main %}
-<noscript>
-    <div class="research" id="research">
-        {% with screen_background=data.website.research_background,screen_title='Publications' %}
-        {% include 'screen.html' %}
-        {% endwith %}
-        {% for group in data.publications %}
+{% set sections = data.publications %}
+<div class="research" id="research">
+    {% with screen_background=data.website.research_background,screen_title='Publications' %}
+    {% include 'screen.html' %}
+    {% endwith %}
+    {% if sections | length > 1 %}
+    <div class="row pub-tabs-row">
+        <div class="container">
+            <div class="pub-tabs" role="tablist">
+                {% for section in sections %}
+                <button class="pub-tab{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-tab="{{ section.key }}">{{ section.title }}</button>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% if data.topics_enabled and data.tags %}
+    <div class="row">
+        <div class="container">
+            <div class="tag-selector v-padded">
+                <h3 class="row-title">Topics</h3>
+                <div class="link-buttons link-buttons-large">
+                    <a class="tag active" data-topic="">Show All</a>
+                    {% for tag_id, tag in data.tags.items() %}
+                    <a class="tag" data-topic="{{ tag_id }}" style="background-color: {{ tag.color }}">{{ tag.title }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% for section in sections %}
+    <div class="pub-panel" data-panel="{{ section.key }}"{% if not loop.first %} hidden{% endif %}>
         <div class="row">
             <div class="container">
                 <div class="category v-padded">
-                    <h3 class="row-title">{{ group.title }}</h3>
-                    {% for item in group.rows %}
-                    <div class="research-item row-item">
+                    {% for item in section.rows %}
+                    <div class="research-item row-item" data-tags="{{ item.tags | join(' ') }}">
                         <div class="title-row">
                             <h4 class="title">{{ item.title }}</h4>
+                            {% if data.topics_enabled %}
+                            {% for tag_id in item.tags if tag_id in data.tags %}
+                            <div class="tag" style="background-color: {{ data.tags[tag_id].color }}">{{ data.tags[tag_id].tag }}</div>
+                            {% endfor %}
+                            {% endif %}
                         </div>
                         <div class="authors">{{ item.authors | markdown_inline }}</div>
                         <div class="booktitle">{{ item.booktitle | markdown_inline }}</div>
@@ -32,79 +61,8 @@
                 </div>
             </div>
         </div>
-        {% endfor %}
     </div>
-</noscript>
-<div class="research" id="research">
-    {% with screen_background=data.website.research_background,screen_title='Publications' %}
-    {% include 'screen.html' %}
-    {% endwith %}
-    {% if data.topics_enabled %}
-    <div class="row">
-        <div class="container">
-            <div class="tag-selector v-padded">
-                <h3 class="row-title">Topics</h3>
-                <div class="link-buttons link-buttons-large">
-                    <a class="tag" :class="{ active: activeTagId === null }" @click="activeTagId = null">
-                        Show All
-                    </a>
-                    <a
-                        class="tag"
-                        v-for="tagId in Object.keys(tags)"
-                        :key="tagId"
-                        :class="{ active: activeTagId === tagId }"
-                        :style="{ backgroundColor: tags[tagId].color }"
-                        @click="activeTagId = tagId"
-                    >
-                        [[ tags[tagId].title ]]
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    <div class="row" v-for="(group, i) in research" :key="i">
-        <div class="container">
-            <div class="category v-padded">
-                <h3 class="row-title">[[ group.title ]]</h3>
-                <template v-for="(item, i) in group.rows">
-                    <div class="research-item row-item" :class="{ hidden: isHidden(item.tags) }">
-                        <div class="title-row">
-                            <h4 class="title">[[ item.title ]]</h4>
-                            {% if data.topics_enabled %}
-                            <template v-for="tagId in item.tags">
-                                <div class="tag" v-if="tagId in tags" :key="tagId" :style="{ backgroundColor: tags[tagId].color }">
-                                    [[ tags[tagId].tag ]]
-                                </div>
-                            </template>
-                            {% endif %}
-                        </div>
-                        <vue-markdown class="authors" :source="item.authors" :html="true" :breaks="false"></vue-markdown>
-                        <vue-markdown class="booktitle" :source="item.booktitle" :html="true" :breaks="false"></vue-markdown>
-                        <div class="link-buttons link-buttons-small">
-                            <vue-markdown :source="item.links" :breaks="false" :anchorAttributes="{ target: '_blank' }"></vue-markdown>
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
+    {% endfor %}
 </div>
-
-<script>
-    new Vue({
-        el: '#research',
-        delimiters: ['[[', ']]'],
-        data: {
-            research: {{ data.publications | jsonify | safe }},
-            tags: {{ data.tags | jsonify | safe }},
-            activeTagId: null,
-        },
-        methods: {
-            isHidden: function(tags) {
-                return (this.activeTagId !== null) && !tags.includes(this.activeTagId)
-            },
-        },
-    })
-</script>
+<script src="/assets/scripts/publications.js"></script>
 {% endblock %}

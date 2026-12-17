@@ -15,8 +15,9 @@ DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files'
 # The Gallery tab maps an album (title + optional Markdown description) to a
 # Google Drive folder; every image in that folder becomes a slide.
 GALLERY_RANGE = 'Gallery!A2:C'
-# The 'Publications' tab holds the paper list (same layout the 'Research' tab
-# used to have); the 'Research' tab is now a research-introduction page.
+# The 'Publications' tab holds the paper & patent list (Section, Title,
+# Authors, Booktitle, Links, Tags; see conv_publications); the 'Research'
+# tab is a research-introduction page.
 PUBLICATIONS_RANGE = 'Publications!A2:F'
 RESEARCH_RANGE = 'Research!A2:C'
 RANGES = [
@@ -332,8 +333,7 @@ def conv_members(table, root_id=''):
 
 # Simple [tag]text[/tag] shortcuts so a sheet editor doesn't have to remember
 # raw HTML/CSS for common inline formatting. Each expands to a plain HTML
-# tag, which both the noscript (Python-Markdown) and interactive
-# (markdown-it, via <vue-markdown :html="true">) renderers pass through as-is.
+# tag, which the Markdown filters (Python-Markdown) pass through as-is.
 TEXT_SHORTCUTS = [
     (re.compile(r'\[red\](.*?)\[/red\]', re.I | re.S), r'<span style="color:#c0392b">\1</span>'),
     (re.compile(r'\[blue\](.*?)\[/blue\]', re.I | re.S), r'<span style="color:#2563eb">\1</span>'),
@@ -348,26 +348,50 @@ def apply_text_shortcuts(text):
         text = pattern.sub(replacement, text)
     return text
 
-def conv_research(table):
-    groups = []
-    group = None
+# Column A of the Publications tab picks which tab a row is listed under on
+# /publications. Known sections always come first, in this order; any other
+# value (e.g. the old catch-all "Publications") becomes its own tab after
+# them, in the order it first appears in the sheet. With a single section in
+# use the page shows no tab bar at all, so it looks like a plain list.
+PUBLICATION_SECTIONS = [
+    ('international', 'International', {'international', '국제'}),
+    ('domestic', 'Domestic', {'domestic', '국내'}),
+    ('patents', 'Patents', {'patent', 'patents', '특허'}),
+]
+
+def publication_section(value):
+    value = (value or '').strip()
+    for key, title, aliases in PUBLICATION_SECTIONS:
+        if value.lower() in aliases:
+            return key, title
+    return slugify(value), value
+
+def conv_publications(table):
+    # Returns (sections, papers): sections is the tab list for /publications,
+    # [{'key', 'title', 'rows'}], each tab's rows kept in sheet order (even
+    # when a section's rows aren't next to each other in the sheet); papers
+    # is every non-patent row in sheet order, for the landing page's
+    # "Latest Publications".
+    sections = []
+    papers = []
     for row in table:
         if is_empty_row(row):
             continue
-        title = row[0]
-        if group is None or group['title'] != title:
-            if group:
-                groups.append(group)
-            group = {'title': title, 'rows': []}
         item = row_to_dict(row, ['title', 'authors', 'booktitle', 'links', 'tags'], 1)
-        if 'tags' in item:
-            item['tags'] = [tag.strip() for tag in (item['tags'] or '').split(',') if tag]
-        item['authors'] = apply_text_shortcuts(item.get('authors', ''))
-        item['booktitle'] = apply_text_shortcuts(item.get('booktitle', ''))
-        group['rows'].append(item)
-    if group:
-        groups.append(group)
-    return groups
+        item['tags'] = [tag.strip() for tag in (item['tags'] or '').split(',') if tag.strip()]
+        item['authors'] = apply_text_shortcuts(item['authors'])
+        item['booktitle'] = apply_text_shortcuts(item['booktitle'])
+        key, title = publication_section(row[0])
+        section = next((s for s in sections if s['title'] == title), None)
+        if section is None:
+            section = {'key': key or 'section-%d' % (len(sections) + 1), 'title': title, 'rows': []}
+            sections.append(section)
+        section['rows'].append(item)
+        if key != 'patents':
+            papers.append(item)
+    known = [key for key, _, _ in PUBLICATION_SECTIONS]
+    sections.sort(key=lambda s: known.index(s['key']) if s['key'] in known else len(known))
+    return sections, papers
 
 def conv_tags(table):
     # Row 2 (the tab's first data row) is reserved as an on/off switch for
@@ -626,8 +650,8 @@ def load_publications(doc_id):
     try:
         tables = load_ranges(doc_id, [PUBLICATIONS_RANGE])
     except urllib.error.HTTPError:
-        return []
-    return conv_research(tables[0]) if tables else []
+        return [], []
+    return conv_publications(tables[0]) if tables else ([], [])
 
 def load_research_intro(doc_id):
     try:
@@ -647,6 +671,7 @@ def load_data():
     # 'gallery_folder' is the old key name, kept for sites that haven't
     # renamed it in their sheet yet.
     root_id = get_drive_folder_id(website.get('root_folder') or website.get('gallery_folder', ''))
+    publications, papers = load_publications(doc_id)
     return {
         'website': website,
         'announcements': conv_announcements(tables[1]),
@@ -657,7 +682,8 @@ def load_data():
         'pages': conv_pages(tables[5]),
         'redirects': conv_redirects(tables[6]),
         'personal': load_personal(tables[7]),
-        'publications': load_publications(doc_id),
+        'publications': publications,
+        'latest_papers': papers,
         'research': load_research_intro(doc_id),
         'menu': load_menu(doc_id),
         'member_pages': load_member_pages(doc_id, root_id),

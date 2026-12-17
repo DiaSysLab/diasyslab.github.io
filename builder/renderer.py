@@ -58,10 +58,8 @@ def init_env():
 def render_index(data):
     template = env.get_template('landing.html')
     max_size = 7
-    publications = data['publications']
-    landing_research = publications[0]['rows'][:] if publications else []
-    if len(landing_research) > max_size:
-        landing_research = landing_research[:max_size]
+    # Newest first, as ordered in the sheet; patents are left out.
+    landing_research = data['latest_papers'][:max_size]
     return template.render(data=data, landing_research=landing_research)
 
 def render_members(data):

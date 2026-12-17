@@ -163,7 +163,22 @@ A member/research image that doesn't start with `member/` or `research/` (a full
 
 ## Research & Publications
 
-- **Publications** (`/publications`) is the paper list — built from a **`Publications`** tab (same layout the old `Research` tab used: `Category`, `Title`, `Authors`, `Booktitle`, `Links`, `Tags`).
+- **Publications** (`/publications`) is the paper & patent list — built from a **`Publications`** tab with columns `Section`, `Title`, `Authors`, `Booktitle`, `Links`, `Tags`.
+
+    The page is split into **tabs** by the `Section` column (A):
+
+    | Section (A) | Tab |
+    | --- | --- |
+    | `International` (or `국제`) | International |
+    | `Domestic` (or `국내`) | Domestic |
+    | `Patent` (or `특허`) | Patents |
+
+    - Tabs always appear in the order above; any other value becomes an extra tab after them. With only one section in use, no tab bar is shown (a plain list).
+    - A row with an empty `Section` cell is skipped.
+    - Each tab keeps the sheet's row order (newest first), even when its rows aren't next to each other in the sheet.
+    - Each tab can be linked directly, e.g. `/publications#domestic`, `/publications#patents`.
+    - The home page's *Latest Publications* shows the first 7 rows in sheet order, excluding patents.
+    - For patents, put the inventors in `Authors` and the patent number/date in `Booktitle`.
 
     The `Authors` and `Booktitle` cells support Markdown, plus these shortcuts for common formatting (no HTML/CSS needed):
 
